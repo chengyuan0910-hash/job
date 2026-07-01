@@ -1,0 +1,1057 @@
+<!--
+  Job Application Tracker
+  A single-file app. Everything (structure, style, logic) lives here so it's
+  easy to read and change. Look for the SECTION comments to find your way around.
+-->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<style>
+  /* ============================================================
+     SECTION 1 — Design tokens (change these to restyle the whole app)
+     ============================================================ */
+  :root {
+    --bg: #eef0f4;
+    --surface: #ffffff;
+    --ink: #16181d;
+    --muted: #6b7280;
+    --line: #e3e6ec;
+    --accent: #3b5bdb;
+    --accent-soft: #e8ecfb;
+
+    /* one color per stage of the hunt */
+    --applied: #64748b;
+    --phone: #d97706;
+    --interview: #2563eb;
+    --offer: #059669;
+    --rejected: #a1554f;
+
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 8px 24px rgba(16,24,40,.05);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 32px 20px 80px;
+  }
+
+  /* ============================================================
+     SECTION 2 — Header + pipeline strip (the signature element)
+     ============================================================ */
+  header { margin-bottom: 28px; }
+
+  h1 {
+    font-family: "Fraunces", Georgia, serif;
+    font-weight: 500;
+    font-size: 34px;
+    letter-spacing: -0.01em;
+    margin: 0 0 4px;
+  }
+  .subtitle { color: var(--muted); margin: 0; font-size: 14px; }
+
+  .pipeline {
+    display: flex;
+    gap: 10px;
+    margin-top: 22px;
+    flex-wrap: wrap;
+  }
+  .stage {
+    flex: 1 1 120px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    border-top: 3px solid var(--stage-color, var(--line));
+  }
+  .stage .count {
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .stage .label { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* ============================================================
+     SECTION 3 — The add form
+     ============================================================ */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 22px;
+    margin-bottom: 26px;
+  }
+  .card h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 0 0 16px;
+    font-weight: 600;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field.full { grid-column: 1 / -1; }
+  label { font-size: 13px; font-weight: 500; }
+
+  input, select, textarea {
+    font: inherit;
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    width: 100%;
+  }
+  textarea { resize: vertical; min-height: 64px; }
+  input:focus, select:focus, textarea:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-color: var(--accent);
+  }
+
+  .btn {
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    padding: 11px 20px;
+    background: var(--accent);
+    color: #fff;
+    transition: filter .15s ease;
+  }
+  .btn:hover { filter: brightness(1.07); }
+  .form-actions { margin-top: 16px; }
+
+  .hint { font-weight: 400; color: var(--muted); }
+  .url-row { display: flex; gap: 8px; }
+  .url-row input { flex: 1; }
+  .btn-secondary {
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 10px 16px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .btn-secondary:hover { filter: brightness(.97); }
+  .btn-secondary:disabled { opacity: .6; cursor: default; }
+  .fetch-status { font-size: 13px; margin-top: 6px; min-height: 1em; }
+  .fetch-status.loading { color: var(--muted); }
+  .fetch-status.ok { color: var(--offer); }
+  .fetch-status.warn { color: var(--phone); }
+  .fetch-status.err { color: var(--rejected); }
+
+  /* ============================================================
+     SECTION 4 — Controls (filter + sort)
+     ============================================================ */
+  .controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 6px 14px;
+  }
+  .chip[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .sort-btn {
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 7px 14px;
+    color: var(--ink);
+  }
+
+  /* ============================================================
+     SECTION 5 — The table
+     ============================================================ */
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    text-align: left;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    padding: 0 14px 10px;
+    font-weight: 600;
+  }
+  tbody td {
+    background: var(--surface);
+    padding: 14px;
+    border-top: 1px solid var(--line);
+    vertical-align: top;
+  }
+  tbody tr td:first-child { border-left: 1px solid var(--line); border-radius: 10px 0 0 10px; }
+  tbody tr td:last-child  { border-right: 1px solid var(--line); border-radius: 0 10px 10px 0; }
+  tbody tr { box-shadow: var(--shadow); }
+  /* spacer between rows */
+  tbody::after { content: ""; display: block; height: 8px; }
+  tbody tr + tr td { }
+
+  .company { font-weight: 600; }
+  .role { color: var(--muted); font-size: 14px; }
+  .date { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .source { color: var(--ink); font-size: 14px; }
+  .notes { color: var(--ink); font-size: 14px; max-width: 280px; white-space: pre-wrap; word-break: break-word; }
+  .note-edit {
+    outline: none;
+    min-height: 1.2em;
+    border-radius: 6px;
+    padding: 4px 6px;
+    margin: -4px -6px;
+    cursor: text;
+    white-space: pre-wrap;
+  }
+  .note-edit:hover { background: #f4f5f7; }
+  .note-edit:focus { background: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .note-edit:empty::before { content: attr(data-placeholder); color: var(--muted); }
+
+  /* status select styled to match its stage color */
+  .status-select {
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid currentColor;
+    background: transparent;
+    width: auto;
+  }
+
+  .delete {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+  .delete:hover { color: var(--rejected); background: #f7eceb; }
+
+  .resume-link, .attach-btn {
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 5px 10px;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .resume-link { color: var(--accent); }
+  .attach-btn { color: var(--muted); }
+  .resume-link:hover, .attach-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* want-to-apply list */
+  #wishArea { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .wish-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    border-left: 3px solid var(--accent);
+  }
+  .wish-main { min-width: 0; }
+  .wish-title { font-weight: 600; }
+  .wish-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .wish-link {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .wish-link:hover { text-decoration: underline; }
+  .wish-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .wish-apply {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 8px;
+    padding: 6px 12px;
+  }
+  .wish-apply:hover { filter: brightness(.97); }
+  .wish-empty { color: var(--muted); font-size: 14px; padding: 6px 2px; }
+
+  .empty, .loading {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+  }
+
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: 1fr; }
+    h1 { font-size: 28px; }
+    /* turn the table into stacked cards on small screens */
+    thead { display: none; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    tbody tr td:first-child, tbody tr td:last-child { border-radius: 0; }
+    tbody tr { border-radius: var(--radius); overflow: hidden; margin-bottom: 12px; }
+    tbody td { border-top: none; }
+    td.date::before { content: "Applied "; color: var(--muted); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Job Application Tracker</h1>
+    <p class="subtitle">Log where you've applied and watch each one move through the pipeline.</p>
+    <div class="pipeline" id="pipeline"><!-- filled by JS --></div>
+  </header>
+
+  <!-- SECTION WISH — things you want to apply to but haven't yet -->
+  <div class="card">
+    <h2>Want to apply</h2>
+    <div class="grid">
+      <div class="field full">
+        <label for="wishLink">Job link <span class="hint">— paste it, then Auto-fill (or just save the link)</span></label>
+        <div class="url-row">
+          <input id="wishLink" type="url" placeholder="https://…" />
+          <button type="button" class="btn-secondary" id="wishFetchBtn">Auto-fill</button>
+        </div>
+        <div id="wishFetchStatus" class="fetch-status"></div>
+      </div>
+      <div class="field">
+        <label for="wishCompany">Company <span class="hint">optional</span></label>
+        <input id="wishCompany" placeholder="e.g. Globex" />
+      </div>
+      <div class="field">
+        <label for="wishRole">Role <span class="hint">optional</span></label>
+        <input id="wishRole" placeholder="e.g. Product Designer" />
+      </div>
+      <div class="field">
+        <label for="wishSource">Where you'd apply <span class="hint">optional</span></label>
+        <input id="wishSource" list="sourceOptions" placeholder="LinkedIn, MyCareersFuture…" />
+      </div>
+      <div class="field">
+        <label for="wishNotes">Notes <span class="hint">optional</span></label>
+        <input id="wishNotes" placeholder="Deadline, why it caught your eye…" />
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn" id="addWishBtn">Save to my list</button>
+    </div>
+    <div id="wishArea"></div>
+  </div>
+
+  <!-- SECTION A — add form -->
+  <div class="card">
+    <h2>Add an application</h2>
+    <div class="grid">
+      <div class="field full">
+        <label for="jobUrl">Job posting URL <span class="hint">— paste a link, then try Auto-fill</span></label>
+        <div class="url-row">
+          <input id="jobUrl" type="url" placeholder="https://…" />
+          <button type="button" class="btn-secondary" id="fetchBtn">Auto-fill</button>
+        </div>
+        <div id="fetchStatus" class="fetch-status"></div>
+      </div>
+      <div class="field">
+        <label for="company">Company</label>
+        <input id="company" placeholder="e.g. Acme Inc." />
+      </div>
+      <div class="field">
+        <label for="role">Role</label>
+        <input id="role" placeholder="e.g. Frontend Engineer" />
+      </div>
+      <div class="field full">
+        <label for="source">Where you applied</label>
+        <input id="source" list="sourceOptions" placeholder="e.g. LinkedIn, company website, referral…" />
+        <datalist id="sourceOptions">
+          <option value="LinkedIn"></option>
+          <option value="Indeed"></option>
+          <option value="Glassdoor"></option>
+          <option value="MyCareersFuture"></option>
+          <option value="Company website"></option>
+          <option value="Referral"></option>
+          <option value="Recruiter"></option>
+        </datalist>
+      </div>
+      <div class="field">
+        <label for="date">Date applied</label>
+        <input id="date" type="date" />
+      </div>
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status">
+          <option>Applied</option>
+          <option>Phone Screen</option>
+          <option>Interviewing</option>
+          <option>Offer</option>
+          <option>Rejected</option>
+        </select>
+      </div>
+      <div class="field full">
+        <label for="notes">Notes</label>
+        <textarea id="notes" placeholder="Recruiter name, referral, next step, salary range…"></textarea>
+      </div>
+      <div class="field full">
+        <label for="resume">Resume submitted (optional)</label>
+        <input id="resume" type="file" accept=".pdf,.doc,.docx" />
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn" id="addBtn">Add application</button>
+    </div>
+  </div>
+
+  <!-- SECTION B — filter + sort -->
+  <div class="controls">
+    <div class="chips" id="filters"><!-- filled by JS --></div>
+    <button class="sort-btn" id="sortBtn">Date: newest first ↓</button>
+  </div>
+
+  <!-- SECTION C — table / list -->
+  <div id="listArea">
+    <div class="loading">Loading your applications…</div>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // SECTION 5.5 — Where data gets saved
+  // Inside Claude, window.storage already exists and handles saving.
+  // On a normal published website it won't exist, so we fall back to
+  // the browser's built-in localStorage. Same method names either way,
+  // so the rest of the app doesn't need to know the difference.
+  // ============================================================
+  if (!window.storage) {
+    window.storage = {
+      async get(key) {
+        const value = localStorage.getItem(key);
+        if (value === null) throw new Error("not found"); // matches Claude's behavior
+        return { key, value };
+      },
+      async set(key, value) {
+        localStorage.setItem(key, value);
+        return { key, value };
+      },
+      async delete(key) {
+        localStorage.removeItem(key);
+        return { key, deleted: true };
+      },
+      async list(prefix = "") {
+        const keys = Object.keys(localStorage).filter(k => k.startsWith(prefix));
+        return { keys };
+      },
+    };
+  }
+
+  // ============================================================
+  // SECTION 6 — Data + storage
+  // window.storage keeps data between reloads. It's async, so we
+  // always use await and wrap calls in try/catch.
+  // ============================================================
+  const STORAGE_KEY = "applications";
+  const WISHLIST_KEY = "wishlist";
+  const STAGES = ["Applied", "Phone Screen", "Interviewing", "Offer", "Rejected"];
+  const STAGE_VAR = {
+    "Applied": "--applied",
+    "Phone Screen": "--phone",
+    "Interviewing": "--interview",
+    "Offer": "--offer",
+    "Rejected": "--rejected",
+  };
+
+  let apps = [];            // the list of applications, in memory
+  let wishlist = [];        // companies you want to apply to but haven't yet
+  let filter = "All";       // which status we're showing
+  let newestFirst = true;   // sort direction for the date column
+
+  async function loadApps() {
+    try {
+      const res = await window.storage.get(STORAGE_KEY);
+      apps = res && res.value ? JSON.parse(res.value) : [];
+    } catch (e) {
+      // get() throws if the key has never been set — that just means "no data yet"
+      apps = [];
+    }
+  }
+
+  async function loadWishlist() {
+    try {
+      const res = await window.storage.get(WISHLIST_KEY);
+      wishlist = res && res.value ? JSON.parse(res.value) : [];
+    } catch (e) {
+      wishlist = [];
+    }
+  }
+
+  async function saveWishlist() {
+    try {
+      await window.storage.set(WISHLIST_KEY, JSON.stringify(wishlist));
+    } catch (e) {
+      console.error("Couldn't save:", e);
+      alert("Sorry — your last change couldn't be saved. Please try again.");
+    }
+  }
+
+  async function saveApps() {
+    try {
+      await window.storage.set(STORAGE_KEY, JSON.stringify(apps));
+    } catch (e) {
+      console.error("Couldn't save:", e);
+      alert("Sorry — your last change couldn't be saved. Please try again.");
+    }
+  }
+
+  // Resumes are read into a text form (a "data URL") and stored under their own
+  // key, resume:<id>, so the main list stays small. ~3.5 MB per file max.
+  const MAX_RESUME_BYTES = 3.6 * 1024 * 1024;
+
+  function readFileAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function downloadResume(id, name) {
+    try {
+      const res = await window.storage.get("resume:" + id);
+      if (!res || !res.value) { alert("That resume couldn't be found."); return; }
+      const a = document.createElement("a");
+      a.href = res.value;
+      a.download = name || "resume";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      alert("That resume couldn't be opened.");
+    }
+  }
+
+  // Attach (or replace) a resume on a row that already exists.
+  function attachResume(id) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".pdf,.doc,.docx";
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (file.size > MAX_RESUME_BYTES) {
+        alert("That file is a little big to store here (max ~3.5 MB). Try a smaller PDF.");
+        return;
+      }
+      try {
+        const dataUrl = await readFileAsDataURL(file);
+        await window.storage.set("resume:" + id, dataUrl);
+        const app = apps.find(a => a.id === id);
+        if (app) { app.resumeName = file.name; await saveApps(); render(); }
+      } catch (e) {
+        alert("That file couldn't be read.");
+      }
+    };
+    input.click();
+  }
+
+  // ============================================================
+  // SECTION 6.5 — Auto-fill from a job URL (best effort)
+  // The browser can't read other websites directly (a security rule
+  // called CORS), so we route the request through a public relay.
+  // Relays are third-party and sometimes busy, so this may not always
+  // work — when it doesn't, we just ask you to fill the form manually.
+  // ============================================================
+  // We try these relays in order and use whichever answers first.
+  // If one is down or blocking, the next gets a shot.
+  const CORS_PROXIES = [
+    u => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u),
+    u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
+    u => "https://corsproxy.io/?url=" + encodeURIComponent(u),
+    u => "https://thingproxy.freeboard.io/fetch/" + u,
+  ];
+
+  // Fetch a page through the relays, giving each up to 12 seconds.
+  async function fetchViaProxy(url) {
+    for (const build of CORS_PROXIES) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        const res = await fetch(build(url), { signal: controller.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const html = await res.text();
+          if (html && html.length > 50) return html;
+        }
+      } catch (e) {
+        // this relay failed — quietly try the next one
+      }
+    }
+    return null;
+  }
+
+  function todayISO() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function setFetchStatus(msg, kind, statusId) {
+    const el = document.getElementById(statusId || "fetchStatus");
+    el.textContent = msg;
+    el.className = "fetch-status" + (kind ? " " + kind : "");
+  }
+
+  // The website domain is right there in the URL — no network needed —
+  // so we can always guess the source from it.
+  function sourceFromUrl(url) {
+    let host = "";
+    try { host = new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
+    const map = [
+      ["linkedin.", "LinkedIn"],
+      ["indeed.", "Indeed"],
+      ["glassdoor.", "Glassdoor"],
+      ["mycareersfuture.", "MyCareersFuture"],
+    ];
+    for (const [needle, name] of map) if (host.includes(needle)) return name;
+    return host; // e.g. "jobs.lever.co" — still useful
+  }
+
+  // Look for the standard "JobPosting" data many sites embed in their page.
+  function readJobPosting(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const blocks = doc.querySelectorAll('script[type="application/ld+json"]');
+    for (const block of blocks) {
+      let data;
+      try { data = JSON.parse(block.textContent); } catch (e) { continue; }
+      const candidates = Array.isArray(data) ? data : (data["@graph"] || [data]);
+      for (const item of candidates) {
+        if (item && item["@type"] === "JobPosting") {
+          const org = item.hiringOrganization;
+          const company = typeof org === "string" ? org : (org && org.name) || "";
+          return { role: item.title || "", company };
+        }
+      }
+    }
+    return null;
+  }
+
+  // Shared auto-fill. Given the field IDs for either form, it fills the
+  // source from the domain (always) and tries company/role from the page.
+  async function autofillFrom(cfg) {
+    const urlEl = document.getElementById(cfg.urlId);
+    const status = (m, k) => setFetchStatus(m, k, cfg.statusId);
+    const raw = urlEl.value.trim();
+    if (!raw) { status("Paste a job link first.", "warn"); return; }
+    const url = tidyLink(raw);
+    urlEl.value = url;
+
+    // 1) Source comes straight from the domain — always works.
+    const src = sourceFromUrl(url);
+    if (cfg.sourceId && src && !document.getElementById(cfg.sourceId).value.trim()) {
+      document.getElementById(cfg.sourceId).value = src;
+    }
+
+    // 2) Company/role need the page contents — best effort via the relays.
+    const btn = document.getElementById(cfg.btnId);
+    btn.disabled = true;
+    status("Reading the posting…", "loading");
+    try {
+      const html = await fetchViaProxy(url);
+      if (html === null) {
+        status("Couldn't reach that page through any relay (they may be busy or blocking it). Source filled from the link. Tip: this works on your published site, not the Claude preview.", "err");
+        return;
+      }
+      const found = readJobPosting(html);
+      if (found && (found.company || found.role)) {
+        if (cfg.companyId && found.company) document.getElementById(cfg.companyId).value = found.company;
+        if (cfg.roleId && found.role) document.getElementById(cfg.roleId).value = found.role;
+        status("Filled from the posting — double-check it's right.", "ok");
+      } else {
+        status("Reached the page, but it doesn't publish readable job data (common for sites like MyCareersFuture). Source filled from the link.", "warn");
+      }
+    } catch (e) {
+      status("Something went wrong reading that page. Source filled from the link.", "err");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function fetchJobDetails() {
+    return autofillFrom({ urlId: "jobUrl", companyId: "company", roleId: "role", sourceId: "source", statusId: "fetchStatus", btnId: "fetchBtn" });
+  }
+
+  function fetchWishDetails() {
+    return autofillFrom({ urlId: "wishLink", companyId: "wishCompany", roleId: "wishRole", sourceId: "wishSource", statusId: "wishFetchStatus", btnId: "wishFetchBtn" });
+  }
+
+  // ============================================================
+  // SECTION 7 — Actions (add / change status / delete)
+  // ============================================================
+  async function addApp() {
+    const company = document.getElementById("company").value.trim();
+    const role = document.getElementById("role").value.trim();
+    const source = document.getElementById("source").value.trim();
+    const date = document.getElementById("date").value;
+    const status = document.getElementById("status").value;
+    const notes = document.getElementById("notes").value.trim();
+    const jobUrl = tidyLink(document.getElementById("jobUrl").value);
+    // Keep the link with the application by tucking it into the notes.
+    const finalNotes = jobUrl ? (notes ? notes + " — " + jobUrl : jobUrl) : notes;
+
+    if (!company) { alert("Add a company name first."); return; }
+
+    const id = Date.now().toString();
+
+    // If a resume was chosen, store it before saving the row.
+    const fileInput = document.getElementById("resume");
+    const file = fileInput.files[0];
+    let resumeName = "";
+    if (file) {
+      if (file.size > MAX_RESUME_BYTES) {
+        alert("That file is a little big to store here (max ~3.5 MB). Try a smaller PDF.");
+        return;
+      }
+      try {
+        const dataUrl = await readFileAsDataURL(file);
+        await window.storage.set("resume:" + id, dataUrl);
+        resumeName = file.name;
+      } catch (e) {
+        alert("That file couldn't be read, so the application wasn't added.");
+        return;
+      }
+    }
+
+    apps.push({
+      id,
+      company, role, source,
+      date: date || new Date().toISOString().slice(0, 10),
+      status, notes: finalNotes, resumeName,
+    });
+    await saveApps();
+
+    // clear the form for the next entry
+    document.getElementById("company").value = "";
+    document.getElementById("role").value = "";
+    document.getElementById("source").value = "";
+    document.getElementById("date").value = todayISO();
+    document.getElementById("status").value = "Applied";
+    document.getElementById("notes").value = "";
+    document.getElementById("jobUrl").value = "";
+    setFetchStatus("", "");
+    fileInput.value = "";
+    document.getElementById("company").focus();
+
+    render();
+  }
+
+  async function changeStatus(id, newStatus) {
+    const app = apps.find(a => a.id === id);
+    if (app) { app.status = newStatus; await saveApps(); render(); }
+  }
+
+  // Save a note edited directly in the table. No re-render needed —
+  // the cell already shows what was typed, so we just store it quietly.
+  async function updateNotes(id, text) {
+    const app = apps.find(a => a.id === id);
+    if (app && app.notes !== text) { app.notes = text; await saveApps(); }
+  }
+
+  async function deleteApp(id) {
+    const app = apps.find(a => a.id === id);
+    if (!app) return;
+    if (!confirm(`Remove ${app.company}? This can't be undone.`)) return;
+    apps = apps.filter(a => a.id !== id);
+    try { await window.storage.delete("resume:" + id); } catch (e) { /* no resume stored — fine */ }
+    await saveApps();
+    render();
+  }
+
+  // --- Want-to-apply list ---
+  // Make sure a typed link is a real web address (and never a javascript: trick).
+  function tidyLink(raw) {
+    const url = (raw || "").trim();
+    if (!url) return "";
+    if (/^https?:\/\//i.test(url)) return url;
+    return "https://" + url;
+  }
+
+  async function addWish() {
+    const company = document.getElementById("wishCompany").value.trim();
+    const role = document.getElementById("wishRole").value.trim();
+    const source = document.getElementById("wishSource").value.trim();
+    const notes = document.getElementById("wishNotes").value.trim();
+    const link = tidyLink(document.getElementById("wishLink").value);
+
+    // The link is the essential thing here; company/role are optional.
+    if (!link && !company) { alert("Paste a job link (or type a company name) first."); return; }
+
+    wishlist.push({ id: Date.now().toString(), company, role, source, notes, link });
+    await saveWishlist();
+
+    document.getElementById("wishCompany").value = "";
+    document.getElementById("wishRole").value = "";
+    document.getElementById("wishSource").value = "";
+    document.getElementById("wishNotes").value = "";
+    document.getElementById("wishLink").value = "";
+    setFetchStatus("", "", "wishFetchStatus");
+    document.getElementById("wishLink").focus();
+
+    render();
+  }
+
+  // Promote a saved item into the real tracker as "Applied" today.
+  async function markApplied(id) {
+    const item = wishlist.find(w => w.id === id);
+    if (!item) return;
+    // The tracker rows don't have a link field, so keep the link in the notes.
+    const notes = item.link
+      ? (item.notes ? item.notes + " — " + item.link : item.link)
+      : item.notes;
+    apps.push({
+      id: Date.now().toString(),
+      company: item.company,
+      role: item.role,
+      source: item.source,
+      date: new Date().toISOString().slice(0, 10),
+      status: "Applied",
+      notes,
+      resumeName: "",
+    });
+    wishlist = wishlist.filter(w => w.id !== id);
+    await saveApps();
+    await saveWishlist();
+    render();
+  }
+
+  async function deleteWish(id) {
+    wishlist = wishlist.filter(w => w.id !== id);
+    await saveWishlist();
+    render();
+  }
+
+  // ============================================================
+  // SECTION 8 — Rendering (drawing everything on screen)
+  // ============================================================
+  function fmtDate(d) {
+    if (!d) return "—";
+    const date = new Date(d + "T00:00:00");
+    if (isNaN(date)) return d;
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function renderPipeline() {
+    const el = document.getElementById("pipeline");
+    el.innerHTML = STAGES.map(stage => {
+      const n = apps.filter(a => a.status === stage).length;
+      return `<div class="stage" style="--stage-color: var(${STAGE_VAR[stage]})">
+        <div class="count">${n}</div>
+        <div class="label">${stage}</div>
+      </div>`;
+    }).join("");
+  }
+
+  function renderFilters() {
+    const el = document.getElementById("filters");
+    const options = ["All", ...STAGES];
+    el.innerHTML = options.map(opt =>
+      `<button class="chip" data-filter="${opt}" aria-pressed="${filter === opt}">${opt}</button>`
+    ).join("");
+    el.querySelectorAll(".chip").forEach(chip => {
+      chip.onclick = () => { filter = chip.dataset.filter; render(); };
+    });
+  }
+
+  function renderList() {
+    const area = document.getElementById("listArea");
+
+    let rows = filter === "All" ? apps.slice() : apps.filter(a => a.status === filter);
+    rows.sort((a, b) => newestFirst
+      ? b.date.localeCompare(a.date)
+      : a.date.localeCompare(b.date));
+
+    if (apps.length === 0) {
+      area.innerHTML = `<div class="empty">No applications yet. Add your first one above to get started.</div>`;
+      return;
+    }
+    if (rows.length === 0) {
+      area.innerHTML = `<div class="empty">Nothing in “${filter}” right now.</div>`;
+      return;
+    }
+
+    const escape = s => (s || "").replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    area.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Company / Role</th><th>Applied</th><th>Source</th><th>Status</th><th>Notes</th><th>Resume</th><th></th></tr>
+        </thead>
+        <tbody>
+          ${rows.map(a => `
+            <tr>
+              <td>
+                <div class="company">${escape(a.company)}</div>
+                <div class="role">${escape(a.role) || "—"}</div>
+              </td>
+              <td class="date">${fmtDate(a.date)}</td>
+              <td class="source">${escape(a.source) || "—"}</td>
+              <td>
+                <select class="status-select" data-id="${a.id}"
+                        style="color: var(${STAGE_VAR[a.status] || "--applied"})">
+                  ${STAGES.map(s => `<option ${s === a.status ? "selected" : ""}>${s}</option>`).join("")}
+                </select>
+              </td>
+              <td class="notes"><div class="note-edit" contenteditable="true" data-note="${a.id}" data-placeholder="Add a note…">${escape(a.notes)}</div></td>
+              <td class="resume-cell">
+                ${a.resumeName
+                  ? `<button class="resume-link" data-resume="${a.id}" data-name="${escape(a.resumeName)}" title="${escape(a.resumeName)}">${escape(a.resumeName)}</button>`
+                  : `<button class="attach-btn" data-attach="${a.id}">+ Attach</button>`}
+              </td>
+              <td><button class="delete" data-del="${a.id}" title="Delete">✕</button></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>`;
+
+    area.querySelectorAll(".status-select").forEach(sel => {
+      sel.onchange = () => changeStatus(sel.dataset.id, sel.value);
+    });
+    area.querySelectorAll(".delete").forEach(btn => {
+      btn.onclick = () => deleteApp(btn.dataset.del);
+    });
+    area.querySelectorAll(".resume-link").forEach(btn => {
+      btn.onclick = () => downloadResume(btn.dataset.resume, btn.dataset.name);
+    });
+    area.querySelectorAll(".attach-btn").forEach(btn => {
+      btn.onclick = () => attachResume(btn.dataset.attach);
+    });
+    area.querySelectorAll(".note-edit").forEach(el => {
+      el.onblur = () => updateNotes(el.dataset.note, el.innerText.trim());
+    });
+  }
+
+  function renderWishlist() {
+    const area = document.getElementById("wishArea");
+    const escape = s => (s || "").replace(/[&<>"]/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    if (wishlist.length === 0) {
+      area.innerHTML = `<div class="wish-empty">Nothing saved yet. Add a company above to keep it on your radar.</div>`;
+      return;
+    }
+
+    const linkHost = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
+    area.innerHTML = wishlist.map(w => {
+      const meta = [w.source ? "via " + escape(w.source) : "", escape(w.notes)]
+        .filter(Boolean).join(" · ");
+      const linkEl = w.link
+        ? `<a class="wish-link" href="${escape(w.link)}" target="_blank" rel="noopener noreferrer">View posting ↗</a>`
+        : "";
+      // With company optional, fall back to role, then the site name.
+      const primary = w.company || w.role || linkHost(w.link) || "Saved job";
+      const secondary = (w.company && w.role) ? w.role : "";
+      const titleHtml = escape(primary) + (secondary ? " — <span class='role'>" + escape(secondary) + "</span>" : "");
+      return `
+        <div class="wish-item">
+          <div class="wish-main">
+            <div class="wish-title">${titleHtml}</div>
+            ${meta ? `<div class="wish-meta">${meta}</div>` : ""}
+            ${linkEl}
+          </div>
+          <div class="wish-actions">
+            <button class="wish-apply" data-applied="${w.id}">Mark as applied</button>
+            <button class="delete" data-delwish="${w.id}" title="Remove">✕</button>
+          </div>
+        </div>`;
+    }).join("");
+
+    area.querySelectorAll(".wish-apply").forEach(btn => {
+      btn.onclick = () => markApplied(btn.dataset.applied);
+    });
+    area.querySelectorAll("[data-delwish]").forEach(btn => {
+      btn.onclick = () => deleteWish(btn.dataset.delwish);
+    });
+  }
+
+  function render() {
+    renderWishlist();
+    renderPipeline();
+    renderFilters();
+    renderList();
+  }
+
+  // ============================================================
+  // SECTION 9 — Wire up the buttons + start
+  // ============================================================
+  document.getElementById("addBtn").onclick = addApp;
+  document.getElementById("addWishBtn").onclick = addWish;
+  document.getElementById("fetchBtn").onclick = fetchJobDetails;
+  document.getElementById("wishFetchBtn").onclick = fetchWishDetails;
+  document.getElementById("sortBtn").onclick = function () {
+    newestFirst = !newestFirst;
+    this.textContent = newestFirst ? "Date: newest first ↓" : "Date: oldest first ↑";
+    render();
+  };
+
+  (async function start() {
+    document.getElementById("date").value = todayISO(); // default "Date applied" to today
+    await loadApps();
+    await loadWishlist();
+    render();
+  })();
+</script>
